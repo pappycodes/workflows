@@ -4,25 +4,25 @@ on:
   workflow_call:
     inputs:
       codeql_languages:
-        description: 'JSON array of CodeQL languages (e.g. ["javascript-typescript", "python"])'
+        description: "JSON array of CodeQL languages (e.g. [\"javascript-typescript\", \"python\"])"
         required: false
         type: string
-        default: '[]'
+        default: "[]"
       target_url:
-        description: 'Live deployed URL for OWASP ZAP baseline scan (optional)'
+        description: "Live deployed URL for OWASP ZAP baseline scan (optional)"
         required: false
         type: string
-        default: ''
+        default: ""
       sonar_project_key:
-        description: 'SonarQube Cloud project key (e.g. pappycodes_my-repo)'
+        description: "SonarQube Cloud project key (e.g. pappycodes_my-repo)"
         required: false
         type: string
-        default: ''
+        default: ""
       sonar_organization:
-        description: 'SonarQube Cloud organization key'
+        description: "SonarQube Cloud organization key"
         required: false
         type: string
-        default: ''
+        default: ""
     secrets:
       SONAR_TOKEN:
         required: false
@@ -33,7 +33,6 @@ permissions:
   actions: read
 
 jobs:
-  # 1. Dependency CVEs, Secrets & Misconfigs (No Docker needed)
   trivy:
     name: Trivy FS Scan
     runs-on: ubuntu-latest
@@ -42,27 +41,25 @@ jobs:
       - name: Run Trivy filesystem scanner
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          scanners: 'vuln,secret,misconfig'
-          severity: 'HIGH,CRITICAL'
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: '0' # Change to '1' to fail builds on findings
+          exit-code: "0"
 
-  # 2. Full Git History Secret Detection
   gitleaks:
     name: Gitleaks Secret Scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Required to scan full commit history
+          fetch-depth: 0
       - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v3
+        uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # 3. Fast SAST for App Logic Flaws (XSS, SQLi, Auth bugs)
   semgrep:
     name: Semgrep SAST
     runs-on: ubuntu-latest
@@ -73,7 +70,6 @@ jobs:
       - name: Run Semgrep
         run: semgrep scan --config auto --error=false
 
-  # 4. Deep Data-Flow SAST (Runs only if codeql_languages is provided)
   codeql:
     name: CodeQL (${{ matrix.language }})
     if: inputs.codeql_languages != '[]'
@@ -81,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: ${{ fromJSON(inputs.codeql_languages) }}
+        language: ${{ inputs.codeql_languages != '[]' && fromJSON(inputs.codeql_languages) || fromJSON('["none"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Initialize CodeQL
@@ -93,10 +89,9 @@ jobs:
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
 
-  # 5. Live Website / API DAST Scan (Runs only if target_url is provided)
   owasp-zap:
     name: OWASP ZAP Baseline Scan
-    if: inputs.target_url != ''
+    if: inputs.target_url != ""
     runs-on: ubuntu-latest
     steps:
       - name: ZAP Baseline Scan
@@ -105,17 +100,16 @@ jobs:
           target: ${{ inputs.target_url }}
           fail_action: false
 
-  # 6. Code Quality, Bugs & Security Hotspots (SonarQube Cloud)
   sonarqube:
     name: SonarQube Cloud Scan
-    if: inputs.sonar_project_key != '' && inputs.sonar_organization != ''
+    if: inputs.sonar_project_key != "" && inputs.sonar_organization != ""
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Disables shallow clone for accurate blame & PR analysis
+          fetch-depth: 0
       - name: SonarQube Scan
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v4
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
