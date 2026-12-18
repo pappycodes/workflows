@@ -72,7 +72,7 @@ jobs:
 
   codeql:
     name: CodeQL SAST
-    if: inputs.codeql_languages != "" && inputs.codeql_languages != "[]"
+    if: inputs.codeql_languages != '' && inputs.codeql_languages != '[]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +87,7 @@ jobs:
 
   owasp-zap:
     name: OWASP ZAP Baseline Scan
-    if: inputs.target_url != ""
+    if: inputs.target_url != ''
     runs-on: ubuntu-latest
     steps:
       - name: ZAP Baseline Scan
@@ -98,7 +98,7 @@ jobs:
 
   sonarqube:
     name: SonarQube Cloud Scan
-    if: inputs.sonar_project_key != "" && inputs.sonar_organization != ""
+    if: inputs.sonar_project_key != '' && inputs.sonar_organization != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
