@@ -4,10 +4,10 @@ on:
   workflow_call:
     inputs:
       codeql_languages:
-        description: "JSON array of CodeQL languages (e.g. [\"javascript-typescript\", \"python\"])"
+        description: "Comma-separated CodeQL languages (e.g. javascript-typescript, python)"
         required: false
         type: string
-        default: "[]"
+        default: ""
       target_url:
         description: "Live deployed URL for OWASP ZAP baseline scan (optional)"
         required: false
@@ -71,48 +71,44 @@ jobs:
         run: semgrep scan --config auto --error=false
 
   codeql:
-    name: CodeQL (${{ matrix.language }})
-    if: inputs.codeql_languages != '[]'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        language: ${{ inputs.codeql_languages != '[]' && fromJSON(inputs.codeql_languages) || fromJSON('["none"]') }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
-        with:
-          languages: ${{ matrix.language }}
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+    name: CodeQL SAST
+    if: inputs.codeql_languages != "" && inputs.codeql_languages != '[]'
+runs-on: ubuntu-latest
+steps:
+- uses: actions/checkout@v4
+- name: Initialize CodeQL
+uses: github/codeql-action/init@v3
+with:
+languages: ${{ inputs.codeql_languages }}
+- name: Autobuild
+uses: github/codeql-action/autobuild@v3
+- name: Perform CodeQL Analysis
+uses: github/codeql-action/analyze@v3
 
-  owasp-zap:
-    name: OWASP ZAP Baseline Scan
-    if: inputs.target_url != ""
-    runs-on: ubuntu-latest
-    steps:
-      - name: ZAP Baseline Scan
-        uses: zaproxy/action-baseline@v0.12.0
-        with:
-          target: ${{ inputs.target_url }}
-          fail_action: false
+owasp-zap:
+name: OWASP ZAP Baseline Scan
+if: inputs.target_url != ""
+runs-on: ubuntu-latest
+steps:
+- name: ZAP Baseline Scan
+uses: zaproxy/action-baseline@v0.12.0
+with:
+target: ${{ inputs.target_url }}
+fail_action: false
 
-  sonarqube:
-    name: SonarQube Cloud Scan
-    if: inputs.sonar_project_key != "" && inputs.sonar_organization != ""
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: SonarQube Scan
-        uses: SonarSource/sonarqube-scan-action@v4
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          args: >
-            -Dsonar.projectKey=${{ inputs.sonar_project_key }}
-            -Dsonar.organization=${{ inputs.sonar_organization }}
+sonarqube:
+name: SonarQube Cloud Scan
+if: inputs.sonar_project_key != "" && inputs.sonar_organization != ""
+runs-on: ubuntu-latest
+steps:
+- uses: actions/checkout@v4
+with:
+fetch-depth: 0
+- name: SonarQube Scan
+uses: SonarSource/sonarqube-scan-action@v4
+env:
+SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+with:
+args: >
+-Dsonar.projectKey=${{ inputs.sonar_project_key }}
+-Dsonar.organization=${{ inputs.sonar_organization }}
