@@ -69,6 +69,10 @@ jobs:
     name: CodeQL SAST
     if: inputs.codeql_languages != '' && inputs.codeql_languages != '[]'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - name: Initialize CodeQL
@@ -79,7 +83,7 @@ jobs:
         uses: github/codeql-action/autobuild@v3
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
-
+        
   owasp-zap:
     name: OWASP ZAP Baseline Scan
     if: inputs.target_url != ''
