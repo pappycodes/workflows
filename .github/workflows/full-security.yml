@@ -69,10 +69,6 @@ jobs:
     name: CodeQL SAST
     if: inputs.codeql_languages != '' && inputs.codeql_languages != '[]'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
     steps:
       - uses: actions/checkout@v4
       - name: Initialize CodeQL
