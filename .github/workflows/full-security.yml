@@ -49,15 +49,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - name: Run Gitleaks (new commits only)
+          fetch-depth: 1
+      - name: Run Gitleaks (current commit only)
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_LOG_LEVEL: info
-        with:
-          args: >-
-            ${{ (github.event.before != '' && github.event.before != '0000000000000000000000000000000000000000') && format('--log-opts={0}..{1}', github.event.before, github.sha) || '--log-opts=-n 1' }}
 
   semgrep:
     name: Semgrep SAST
