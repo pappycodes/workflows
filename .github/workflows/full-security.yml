@@ -4,17 +4,17 @@ on:
   workflow_call:
     inputs:
       codeql_languages:
-        description: "Comma-separated CodeQL languages (e.g. javascript-typescript, python)"
+        description: "Optional override for CodeQL languages"
         required: false
         type: string
         default: ""
       target_url:
-        description: "Live deployed URL for OWASP ZAP baseline scan (optional)"
+        description: "Optional override URL for OWASP ZAP"
         required: false
         type: string
         default: ""
       sonar_project_key:
-        description: "SonarQube Cloud project key (e.g. pappycodes_my-repo)"
+        description: "SonarQube Cloud project key"
         required: false
         type: string
         default: ""
@@ -28,6 +28,56 @@ on:
         required: false
 
 jobs:
+  detect:
+    name: Auto-Detect Languages & URL
+    runs-on: ubuntu-latest
+    outputs:
+      codeql_languages: ${{ steps.scan.outputs.codeql_languages }}
+      target_url: ${{ steps.scan.outputs.target_url }}
+    steps:
+      - id: scan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OVERRIDE_LANGS: ${{ inputs.codeql_languages }}
+          OVERRIDE_URL: ${{ inputs.target_url }}
+        run: |
+          # 1. Auto-detect CodeQL-supported languages from GitHub API
+          if [ -n "$OVERRIDE_LANGS" ] && [ "$OVERRIDE_LANGS" != "[]" ]; then
+            echo "codeql_languages=$OVERRIDE_LANGS" >> "$GITHUB_OUTPUT"
+          else
+            RAW_LANGS=$(gh api "repos/${{ github.repository }}/languages" --jq 'keys[]')
+            CODEQL_LIST=""
+            for lang in $RAW_LANGS; do
+              case "$lang" in
+                Python) mapped="python" ;;
+                JavaScript|TypeScript) mapped="javascript-typescript" ;;
+                Java|Kotlin) mapped="java-kotlin" ;;
+                C|C++) mapped="c-cpp" ;;
+                "C#") mapped="csharp" ;;
+                Go) mapped="go" ;;
+                Ruby) mapped="ruby" ;;
+                Swift) mapped="swift" ;;
+                *) mapped="" ;;
+              esac
+              if [ -n "$mapped" ] && ! echo "$CODEQL_LIST" | grep -qw "$mapped"; then
+                CODEQL_LIST="${CODEQL_LIST:+$CODEQL_LIST,}$mapped"
+              fi
+            done
+            echo "codeql_languages=$CODEQL_LIST" >> "$GITHUB_OUTPUT"
+          fi
+
+          # 2. Auto-detect live URL from the repo's GitHub "Website/Homepage" field
+          if [ -n "$OVERRIDE_URL" ]; then
+            echo "target_url=$OVERRIDE_URL" >> "$GITHUB_OUTPUT"
+          else
+            HOMEPAGE=$(gh api "repos/${{ github.repository }}" --jq '.homepage // ""')
+            if echo "$HOMEPAGE" | grep -qE '^https?://'; then
+              echo "target_url=$HOMEPAGE" >> "$GITHUB_OUTPUT"
+            else
+              echo "target_url=" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
   trivy:
     name: Trivy FS Scan
     runs-on: ubuntu-latest
@@ -67,14 +117,15 @@ jobs:
 
   codeql:
     name: CodeQL SAST
-    if: inputs.codeql_languages != '' && inputs.codeql_languages != '[]'
+    needs: detect
+    if: needs.detect.outputs.codeql_languages != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
-          languages: ${{ inputs.codeql_languages }}
+          languages: ${{ needs.detect.outputs.codeql_languages }}
       - name: Autobuild
         uses: github/codeql-action/autobuild@v3
       - name: Perform CodeQL Analysis
@@ -82,13 +133,14 @@ jobs:
 
   owasp-zap:
     name: OWASP ZAP Baseline Scan
-    if: inputs.target_url != ''
+    needs: detect
+    if: needs.detect.outputs.target_url != ''
     runs-on: ubuntu-latest
     steps:
       - name: ZAP Baseline Scan
         uses: zaproxy/action-baseline@v0.12.0
         with:
-          target: ${{ inputs.target_url }}
+          target: ${{ needs.detect.outputs.target_url }}
           fail_action: false
 
   sonarqube:
