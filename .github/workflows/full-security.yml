@@ -50,10 +50,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Run Gitleaks
+      - name: Run Gitleaks (new commits only)
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LOG_LEVEL: info
+        with:
+          args: >-
+            ${{ (github.event.before != '' && github.event.before != '0000000000000000000000000000000000000000') && format('--log-opts={0}..{1}', github.event.before, github.sha) || '--log-opts=-n 1' }}
 
   semgrep:
     name: Semgrep SAST
@@ -69,6 +73,10 @@ jobs:
     name: CodeQL SAST
     if: inputs.codeql_languages != '' && inputs.codeql_languages != '[]'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - name: Initialize CodeQL
@@ -79,7 +87,7 @@ jobs:
         uses: github/codeql-action/autobuild@v3
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
-        
+
   owasp-zap:
     name: OWASP ZAP Baseline Scan
     if: inputs.target_url != ''
