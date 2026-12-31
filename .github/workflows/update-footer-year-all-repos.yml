@@ -14,7 +14,6 @@ jobs:
     steps:
       - name: Update copyright year across all non-archived pappycodes repos
         env:
-          # Fine-grained PAT or classic PAT with 'repo' / Contents: Read & Write stored in repo secrets
           GH_TOKEN: ${{ secrets.ALL_REPOS_PAT }}
           GITHUB_OWNER: pappycodes
         run: |
@@ -32,11 +31,9 @@ jobs:
 
           echo "Target transition: ${OLD_YEAR} -> ${NEXT_YEAR}"
 
-          # Configure git identity for commits
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # Fetch all non-archived repositories for pappycodes (includes private & template-cloned repos)
           REPOS=$(gh repo list "$GITHUB_OWNER" \
             --no-archived \
             --limit 200 \
@@ -51,7 +48,6 @@ jobs:
             echo "Scanning: $REPO"
             REPO_DIR="$WORKDIR/$(basename "$REPO")"
 
-            # Shallow clone for speed
             if ! git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$REPO_DIR" 2>/dev/null; then
               echo "⚠️  Skipped $REPO (clone failed or empty)"
               continue
@@ -59,16 +55,21 @@ jobs:
 
             cd "$REPO_DIR"
 
-            # Search & replace copyright year in common web/app source files
-            # Matches patterns like: © 2026, &copy; 2026, Copyright 2026, © 2024-2026
-            MATCHED_FILES=$(grep -rlE "(&copy;|©|[Cc]opyright)[^0-9\n]{0,15}${OLD_YEAR}" . \
-              --exclude-dir={.git,node_modules,dist,build,.next,out,target,vendor,__pycache__,.dart_tool,.gradle} \
-              --include="*.{html,htm,js,jsx,ts,tsx,astro,vue,svelte,php,py,md,dart,kt,java,xml}" 2>/dev/null || true)
+            # Unquoted --include flags so bash properly expands every file extension
+            MATCHED_FILES=$(grep -rlE "(&copy;|©|[Cc]opyright)[^0-9]{0,15}${OLD_YEAR}" . \
+              --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=build \
+              --exclude-dir=.next --exclude-dir=out --exclude-dir=target --exclude-dir=vendor \
+              --exclude-dir=__pycache__ --exclude-dir=.dart_tool --exclude-dir=.gradle \
+              --include=*.html --include=*.htm --include=*.js --include=*.jsx \
+              --include=*.ts --include=*.tsx --include=*.astro --include=*.vue \
+              --include=*.svelte --include=*.php --include=*.py --include=*.md \
+              --include=*.dart --include=*.kt --include=*.java --include=*.xml \
+              2>/dev/null || true)
 
             if [ -n "$MATCHED_FILES" ]; then
               echo "$MATCHED_FILES" | while read -r file; do
                 echo "  Updating: $file"
-                sed -i -E "s/((&copy;|©|[Cc]opyright)[^0-9\n]{0,15})${OLD_YEAR}/\1${NEXT_YEAR}/g" "$file"
+                sed -i -E "s/((&copy;|©|[Cc]opyright)[^0-9]{0,15})${OLD_YEAR}/\1${NEXT_YEAR}/g" "$file"
               done
 
               if [ -n "$(git status --porcelain)" ]; then
