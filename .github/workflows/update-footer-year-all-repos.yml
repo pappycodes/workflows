@@ -1,0 +1,86 @@
+name: Update Footer Copyright Year (All Repos)
+
+on:
+  schedule:
+    # Runs every December 31st at 21:00 UTC (00:00 EAT on January 1st)
+    - cron: '0 21 31 12 *'
+  # Allows manual test runs from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  update-all-repos:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Update copyright year across all non-archived pappycodes repos
+        env:
+          # Fine-grained PAT or classic PAT with 'repo' scope stored in repo secrets
+          GH_TOKEN: ${{ secrets.ALL_REPOS_PAT }}
+          GITHUB_OWNER: pappycodes
+        run: |
+          set -euo pipefail
+
+          CURRENT_YEAR=$(date -u +%Y)
+          # If running on Dec 31st, target the upcoming year; if run on/after Jan 1st, target current year
+          if [ "$(date -u +%m-%d)" = "12-31" ]; then
+            NEXT_YEAR=$((CURRENT_YEAR + 1))
+            OLD_YEAR=$CURRENT_YEAR
+          else
+            NEXT_YEAR=$CURRENT_YEAR
+            OLD_YEAR=$((CURRENT_YEAR - 1))
+          fi
+
+          echo "Target transition: ${OLD_YEAR} -> ${NEXT_YEAR}"
+
+          # Configure git identity for commits
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Fetch all non-archived, non-fork repositories for pappycodes
+          REPOS=$(gh repo list "$GITHUB_OWNER"             --no-archived             --source             --limit 200             --json nameWithOwner,defaultBranchRef             --jq '.[] | select(.defaultBranchRef != null) | .nameWithOwner')
+
+          WORKDIR=$(mktemp -d)
+          UPDATED_COUNT=0
+
+          for REPO in $REPOS; do
+            echo "----------------------------------------"
+            echo "Scanning: $REPO"
+            REPO_DIR="$WORKDIR/$(basename "$REPO")"
+
+            # Shallow clone for speed
+            if ! git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$REPO_DIR" 2>/dev/null; then
+              echo "⚠️  Skipped $REPO (clone failed or empty)"
+              continue
+            fi
+
+            cd "$REPO_DIR"
+
+            # Search & replace copyright year in common web/app source files
+            # Matches patterns like: © 2026, &copy; 2026, Copyright 2026, © 2024-2026
+            MATCHED_FILES=$(grep -rlE "(&copy;|©|[Cc]opyright)[^0-9\n]{0,15}${OLD_YEAR}" .               --exclude-dir={.git,node_modules,dist,build,.next,out,target,vendor,__pycache__,.dart_tool,.gradle}               --include="*.{html,htm,js,jsx,ts,tsx,astro,vue,svelte,php,py,md,dart,kt,java,xml}" 2>/dev/null || true)
+
+            if [ -n "$MATCHED_FILES" ]; then
+              echo "$MATCHED_FILES" | while read -r file; do
+                echo "  Updating: $file"
+                sed -i -E "s/((&copy;|©|[Cc]opyright)[^0-9\n]{0,15})${OLD_YEAR}/\1${NEXT_YEAR}/g" "$file"
+              done
+
+              if [ -n "$(git status --porcelain)" ]; then
+                git add -A
+                git commit -m "chore: update copyright year to ${NEXT_YEAR}"
+                git push
+                echo "✅ Pushed update to $REPO"
+                UPDATED_COUNT=$((UPDATED_COUNT + 1))
+              else
+                echo "ℹ️  No effective changes in $REPO"
+              fi
+            else
+              echo "ℹ️  No matching footer year (${OLD_YEAR}) found in $REPO"
+            fi
+
+            cd "$WORKDIR"
+            rm -rf "$REPO_DIR"
+          done
+
+          echo "========================================"
+          echo "Done! Updated ${UPDATED_COUNT} repositories from ${OLD_YEAR} to ${NEXT_YEAR}."
